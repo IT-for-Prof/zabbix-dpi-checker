@@ -36,7 +36,10 @@ zabbix_export:
                 value: '{$DPI.SELF_TARGETS}'
                 operator: NOT_MATCHES_REGEX
                 formulaid: B
-          description: 'Same as the vantage template''s LLD: queries Zabbix API for all hosts the dpi-vantage token can see (ACL-scoped to DPI Targets hostgroup), reads their {$DPI.KINDS}, and expands into (target, kind, port) LLD rows. The aggregator''s role is purely consensus -- the discovered rows drive calc items that read /*/dpi.verdict[T,K,P] across the mesh.'
+          lifetime: 7d
+          lifetime_type: DELETE_AFTER
+          enabled_lifetime_type: DISABLE_IMMEDIATELY
+          description: 'Same as the vantage template''s LLD: queries Zabbix API for the enabled hosts the dpi-vantage token can see (ACL-scoped to DPI Targets hostgroup; disabled hosts are excluded via monitored_hosts, so disabling a host removes it from the mesh), reads their {$DPI.KINDS}, and expands into (target, kind, port) LLD rows. The aggregator''s role is purely consensus -- the discovered rows drive calc items that read /*/dpi.verdict[T,K,P] across the mesh.'
           item_prototypes:
             - uuid: d3916e042de847f5abf80d470b8a114a
               name: 'DPI vantages affected [{#TARGET}] [{#KIND}]:{#PORT}'
@@ -156,6 +159,7 @@ zabbix_export:
               "method": "host.get",
               "params": {
                 "output": ["host"],
+                "monitored_hosts": true,
                 "selectMacros": ["macro", "value"]
               },
               "id": 1,
@@ -174,6 +178,12 @@ zabbix_export:
                   var resp = JSON.parse(value);
                   if (!resp.result) {
                     throw "API error: " + JSON.stringify(resp.error || resp);
+                  }
+                  // An empty array is truthy, so the check above would pass it through as a
+                  // successful discovery of nothing -- and lost rows are disabled at once.
+                  // A detector must go red, not quiet, when its inventory vanishes.
+                  if (resp.result.length === 0) {
+                    throw "Empty target inventory: API returned no enabled hosts in scope";
                   }
                   var rows = [];
                   for (var i = 0; i < resp.result.length; i++) {
