@@ -53,10 +53,15 @@ zabbix_export:
                 value: '{$DPI.SELF_TARGETS}'
                 operator: NOT_MATCHES_REGEX
                 formulaid: C
+          lifetime: 7d
+          lifetime_type: DELETE_AFTER
+          enabled_lifetime_type: DISABLE_IMMEDIATELY
           description: |
-            Queries the Zabbix API for all hosts visible to the vantage's API token
-            (scoped to hostgroup "DPI Targets" by the dpi-vantage role/group ACL),
-            reads their {$DPI.DNS}, {$DPI.REGION}, {$DPI.KINDS}, {$DPI.SNI},
+            Queries the Zabbix API for the hosts visible to the vantage's API token
+            (scoped to hostgroup "DPI Targets" by the dpi-vantage role/group ACL) and
+            enabled in Zabbix — `monitored_hosts` excludes disabled hosts, so disabling
+            a host is what takes it out of the mesh.
+            Reads their {$DPI.DNS}, {$DPI.REGION}, {$DPI.KINDS}, {$DPI.SNI},
             {$DPI.CERT_FINGERPRINT} / {$DPI.WG.PUBKEY} macros,
             and expands the comma-separated {$DPI.KINDS} list into one LLD record
             per (host, kind, port) tuple.
@@ -202,6 +207,7 @@ zabbix_export:
               "method": "host.get",
               "params": {
                 "output": ["host"],
+                "monitored_hosts": true,
                 "selectMacros": ["macro", "value"]
               },
               "id": 1,
@@ -220,6 +226,12 @@ zabbix_export:
                   var resp = JSON.parse(value);
                   if (!resp.result) {
                     throw "API error: " + JSON.stringify(resp.error || resp);
+                  }
+                  // An empty array is truthy, so the check above would pass it through as a
+                  // successful discovery of nothing -- and lost rows are disabled at once.
+                  // A detector must go red, not quiet, when its inventory vanishes.
+                  if (resp.result.length === 0) {
+                    throw "Empty target inventory: API returned no enabled hosts in scope";
                   }
                   var rows = [];
                   for (var i = 0; i < resp.result.length; i++) {

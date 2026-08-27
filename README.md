@@ -280,17 +280,17 @@ dpi-checker/
 │   │   ├── probe_openvpn.py     — OpenVPN зонд (UDP/TCP HARD_RESET_CLIENT_V2)
 │   │   ├── probe_tspu_liveness.py — агрегатный canary-SNI зонд (TSPU_ACTIVE; каналы параллельно)
 │   │   └── probe_control.py     — control-зонд (liveness vantage, --control-only)
-│   └── tests/                   — pytest-сьюты (mock через 127.0.0.1:0)
+│   └── tests/                   — pytest-сьюты (mock через 127.0.0.1:0; не публикуются)
 ├── template/
 │   ├── dpi-mesh-blocking-detection.yaml  — vantage template: probe + verdict items
 │   ├── dpi-mesh-aggregator.yaml          — aggregator template: calc items + 4-tier triggers
-│   └── tests/                            — pytest-проверки структуры обоих шаблонов
+│   └── tests/                            — pytest-проверки структуры шаблонов (не публикуются)
 ├── deploy/
 │   ├── install-prober.sh        — идемпотентный установщик (root, локально на хосте)
 │   ├── deploy-to.sh             — one-shot remote install с рабочей станции
 │   ├── README.md                — короткая операторская инструкция (EN)
-│   └── tests/                   — bash-тесты установщика и деплоя
-├── .github/workflows/ci.yml     — ruff + mypy + pytest + shellcheck на push
+│   └── tests/                   — bash-тесты установщика и деплоя (не публикуются)
+├── .github/workflows/ci.yml     — ruff + mypy + pytest + shellcheck (не публикуется)
 ├── pyproject.toml               — ruff/mypy/pytest конфигурация
 ├── LICENSE                      — MIT
 ├── README.md                    — этот файл (RU, полный руководство)
@@ -512,7 +512,9 @@ Probe всегда возвращает один JSON-объект в stdout, ex
 
 **Зонд (runtime):** только стандартная библиотека Python 3.11. Никаких pip-пакетов.
 
-**Разработка и тесты:**
+**Разработка и тесты:** сьюты (`probe/tests/`, `template/tests/`, `deploy/tests/`)
+и CI-workflow остаются в рабочем дереве и в публикуемый репозиторий не входят —
+в свежем клоне `pytest` не найдёт тестов.
 
 ```toml
 # pyproject.toml

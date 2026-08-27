@@ -161,7 +161,9 @@ pip install pytest ruff mypy pyyaml cryptography
 pytest -q && ruff check probe template && mypy --strict probe/lib probe/dpi_probe.py
 ```
 
-CI runs the same on every push (see `.github/workflows/ci.yml`).
+The test suites and the CI workflow are development-only and are not part of
+the published repository, so a fresh clone has nothing for `pytest` to collect.
+The templates themselves are validated by the structural suites before release.
 
 ## Roadmap / Detection gaps
 
