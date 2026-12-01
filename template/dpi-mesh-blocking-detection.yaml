@@ -1,5 +1,5 @@
 zabbix_export:
-  version: '7.0'
+  version: '8.0'
   template_groups:
     - uuid: a8ca4de646744dee8d2111083a5894ff
       name: 'Templates/DPI Mesh'
@@ -53,9 +53,6 @@ zabbix_export:
                 value: '{$DPI.SELF_TARGETS}'
                 operator: NOT_MATCHES_REGEX
                 formulaid: C
-          lifetime: 7d
-          lifetime_type: DELETE_AFTER
-          enabled_lifetime_type: DISABLE_IMMEDIATELY
           description: |
             Queries the Zabbix API for the hosts visible to the vantage's API token
             (scoped to hostgroup "DPI Targets" by the dpi-vantage role/group ACL) and
@@ -138,7 +135,6 @@ zabbix_export:
                   parameters:
                     - $.discriminator
                   error_handler: CUSTOM_VALUE
-                  error_handler_params: ''
               master_item:
                 key: 'dpi_probe[{#TARGET},{#KIND},{#PORT},{#DNS},{#SNI},{$DPI.PROBE_TIMEOUT},{#CERT_FP},--with-control]'
             - uuid: 3d344194e1674dd987a08ffe9e0acb6b
@@ -210,12 +206,13 @@ zabbix_export:
                 "monitored_hosts": true,
                 "selectMacros": ["macro", "value"]
               },
-              "id": 1,
-              "auth": "{$DPI.API_TOKEN}"
+              "id": 1
             }
           headers:
             - name: Content-Type
               value: application/json
+            - name: Authorization
+              value: 'Bearer {$DPI.API_TOKEN}'
           request_method: POST
           preprocessing:
             - type: JAVASCRIPT
@@ -335,6 +332,24 @@ zabbix_export:
                 - $.verdict
           master_item:
             key: 'dpi_probe[vantage-self,tspu-liveness,0,vantage-self,vantage-self,{$DPI.PROBE_TIMEOUT}]'
+          triggers:
+            - uuid: fe218d344ecf4e81b78ea8a05dfdd34f
+              name: 'TSPU active on this vantage ({HOST.NAME})'
+              expression: 'count(/DPI Mesh Blocking Detection/dpi.tspu_liveness.verdict,#3,"eq","TSPU_ACTIVE")=3'
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: 'count(/DPI Mesh Blocking Detection/dpi.tspu_liveness.verdict,#3,"ne","TSPU_ACTIVE")=3'
+              priority: INFO
+              description: |
+                At least two canary SNIs returned blocking signatures from this
+                vantage. This is diagnostic state for interpreting target probe
+                results, not a user-facing outage alert.
+                The canary verdict can flap on unstable beacon domains, so this trigger
+                requires three consecutive matching samples to open and recover.
+              tags:
+                - tag: class
+                  value: network
+                - tag: component
+                  value: tspu
         - uuid: e06cbfdb32934edebb0c9def244c087a
           name: 'DPI WG handshake (vantage-level)'
           type: EXTERNAL
@@ -391,6 +406,8 @@ zabbix_export:
         - macro: '{$DPI.API_URL}'
           value: 'https://your-zabbix.example.com/api_jsonrpc.php'
           description: 'URL of the Zabbix API reachable from this vantage host. Override per vantage to point at your real Zabbix frontend. REQUIRED to be reachable — wrong value causes LLD to fail with non-200 response (e.g. 503 from an L7 LB whose target is unhealthy, or 404 from a typo).'
+        - macro: '{$DPI.CERT_FINGERPRINT}'
+          description: 'Optional expected leaf certificate SHA-256 fingerprint for HTTPS/SMTPS targets. Leave empty to disable certificate pinning; override on target hosts that need MITM/cert-substitution detection. WireGuard uses target macro {$DPI.WG.PUBKEY} instead.'
         - macro: '{$DPI.EXCLUDE_KINDS}'
           value: ^$
           description: 'Regex matching DPI kind names (smtp, smtps, https, rdp, rdgw, ssh, wireguard, openvpn) that this vantage should NOT probe — used to silence ISP-level outbound port filters (e.g. ISP blocks outbound :25 globally) which produce constant non-OK verdicts unrelated to DPI directional blocking. Default `^$` matches only the empty string, so it filters nothing. Override per-vantage with a regex alternation like `^(smtp|smtps)$` to skip these kinds from that vantage. Complements {$DPI.SELF_TARGETS} which filters by target host.'
@@ -409,9 +426,6 @@ zabbix_export:
             them every 5 minutes from N vantages. 15m gives ~4 cycles/hour/vantage,
             tight enough to catch TSPU on/off transitions within the hour.
             Override per-vantage if your operational tradeoff differs.
-        - macro: '{$DPI.CERT_FINGERPRINT}'
-          value: ''
-          description: 'Optional expected leaf certificate SHA-256 fingerprint for HTTPS/SMTPS targets. Leave empty to disable certificate pinning; override on target hosts that need MITM/cert-substitution detection. WireGuard uses target macro {$DPI.WG.PUBKEY} instead.'
         - macro: '{$DPI.NODATA_WINDOW}'
           value: 1h
           description: 'Window for the stale-data trigger. If a verdict item has not produced a value in this long, the stale-data trigger fires (Information severity) and SUPPRESSES the directional-block trigger via dependency — a dead probe must not produce false DPI alerts. Default 1h = 12 missed probe cycles at default 5m interval.'
@@ -470,22 +484,3 @@ zabbix_export:
               newvalue: 'WG userspace HandshakeInit succeeded'
             - value: WG_HANDSHAKE_BLOCKED
               newvalue: 'WG userspace HandshakeInit blocked / no response'
-  triggers:
-    - uuid: fe218d344ecf4e81b78ea8a05dfdd34f
-      name: 'TSPU active on this vantage ({HOST.NAME})'
-      expression: 'count(/DPI Mesh Blocking Detection/dpi.tspu_liveness.verdict,#3,"eq","TSPU_ACTIVE")=3'
-      recovery_mode: RECOVERY_EXPRESSION
-      recovery_expression: 'count(/DPI Mesh Blocking Detection/dpi.tspu_liveness.verdict,#3,"ne","TSPU_ACTIVE")=3'
-      priority: INFO
-      description: |
-        At least two canary SNIs returned blocking signatures from this
-        vantage. This is diagnostic state for interpreting target probe
-        results, not a user-facing outage alert.
-        The canary verdict can flap on unstable beacon domains, so this trigger
-        requires three consecutive matching samples to open and recover.
-      manual_close: 'NO'
-      tags:
-        - tag: class
-          value: network
-        - tag: component
-          value: tspu
