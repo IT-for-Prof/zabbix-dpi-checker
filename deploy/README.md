@@ -38,7 +38,7 @@ sudo /tmp/dpi-checker/deploy/install-prober.sh /tmp/dpi-checker
 ## What the installer does
 
 1. Installs `python3.11`+ (`dnf` on RHEL-family, `apt-get` on Debian-family).
-   Accepts 3.11/3.12/3.13 — picks the first found.
+   Accepts 3.11/3.12/3.13/3.14 — picks the first found.
 2. Creates `/opt/dpi-probe/venv` (stdlib only, no pip packages).
 3. Deploys `probe/` into `/opt/dpi-probe/`.
 4. Detects the real Zabbix `ExternalScripts` directory and symlinks

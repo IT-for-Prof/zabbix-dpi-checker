@@ -96,9 +96,9 @@ if [[ "${INSTALL_PROBER_TESTING:-0}" != "1" ]]; then
 fi
 
 # --- Python resolution ------------------------------------------------------
-# 3.11 preferred (matches dev), 3.12+ accepted (Ubuntu 24.04+). stdlib-only probe.
+# 3.11 preferred (matches dev), newer Python 3 versions accepted. stdlib-only probe.
 _resolve_python() {
-    for py in python3.11 python3.12 python3.13; do
+    for py in python3.11 python3.12 python3.13 python3.14; do
         if command -v "$py" >/dev/null 2>&1; then
             printf '%s' "$py"
             return
