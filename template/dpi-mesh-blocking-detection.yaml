@@ -53,6 +53,9 @@ zabbix_export:
                 value: '{$DPI.SELF_TARGETS}'
                 operator: NOT_MATCHES_REGEX
                 formulaid: C
+          lifetime: 7d
+          lifetime_type: DELETE_AFTER
+          enabled_lifetime_type: DISABLE_IMMEDIATELY
           description: |
             Queries the Zabbix API for the hosts visible to the vantage's API token
             (scoped to hostgroup "DPI Targets" by the dpi-vantage role/group ACL) and
