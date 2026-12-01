@@ -1,0 +1,527 @@
+# GENERATED from dpi-mesh-blocking-detection.yaml + i18n/ru.yaml.
+zabbix_export:
+  version: '8.0'
+  template_groups:
+  - uuid: a8ca4de646744dee8d2111083a5894ff
+    name: Templates/DPI Mesh
+  templates:
+  - uuid: f8f6397e4c4248a5867ce33ea92d7219
+    template: DPI Mesh Blocking Detection
+    name: 'DPI Mesh: обнаружение блокировок'
+    vendor:
+      name: itforprof.com
+      version: 1.0.0
+    description: 'Шаблон обнаруживает блокировку собственных сервисов между регионами.
+
+      Он запускает протокольные проверки с этого хоста, который называется
+
+      точкой наблюдения, для каждого хоста в группе DPI Targets. Доступность
+
+      сервисов и состояние сертификатов здесь не проверяются. Для этих проверок
+
+      привяжите штатные шаблоны Zabbix.
+
+
+      На каждой точке наблюдения установите /opt/dpi-probe/dpi_probe скриптом
+
+      deploy/install-prober.sh и задайте на хосте макрос {$DPI.API_TOKEN}
+
+      со значением типа Secret. Токен принадлежит пользователю dpi-vantage
+
+      с правами только на чтение. LLD создаёт один элемент данных для каждого набора
+
+      (target, kind, port). Переопределяйте {$DPI.API_URL}, только если
+
+      фронтенд Zabbix доступен по другому адресу.
+
+
+      На каждом целевом хосте добавьте его в группу `DPI Targets` и задайте
+
+      {$DPI.DNS}, {$DPI.REGION} и {$DPI.KINDS}.
+
+
+      Автор:      Константин Тютюнник / Konstantin Tyutyunnik
+
+      Сайт:       https://itforprof.com
+
+      Репозиторий: https://github.com/IT-for-Prof/zabbix-dpi-checker
+
+      Лицензия:   MIT (c) 2026 Konstantin Tyutyunnik
+
+      '
+    groups:
+    - name: Templates/DPI Mesh
+    discovery_rules:
+    - uuid: 667a39dc8c0844b79bb4b32aa98e8840
+      name: Обнаружение целей DPI
+      type: HTTP_AGENT
+      key: dpi.targets.discovery
+      delay: 1h
+      filter:
+        evaltype: AND
+        conditions:
+        - macro: '{#KIND}'
+          value: '{$DPI.EXCLUDE_KINDS}'
+          operator: NOT_MATCHES_REGEX
+          formulaid: A
+        - macro: '{#TARGET}'
+          value: ^{HOST.HOST}$
+          operator: NOT_MATCHES_REGEX
+          formulaid: B
+        - macro: '{#TARGET}'
+          value: '{$DPI.SELF_TARGETS}'
+          operator: NOT_MATCHES_REGEX
+          formulaid: C
+      lifetime: 7d
+      lifetime_type: DELETE_AFTER
+      enabled_lifetime_type: DISABLE_IMMEDIATELY
+      description: 'Правило запрашивает через API Zabbix хосты, видимые по токену этой
+
+        точки наблюдения. Токен ограничен группой хостов `DPI Targets` ролью
+
+        и ACL группы dpi-vantage. `monitored_hosts` исключает отключённые хосты,
+
+        поэтому отключение хоста удаляет его из сети.
+
+
+        Правило читает {$DPI.DNS}, {$DPI.REGION}, {$DPI.KINDS}, {$DPI.SNI},
+
+        {$DPI.CERT_FINGERPRINT} и {$DPI.WG.PUBKEY}. Значение {$DPI.KINDS},
+
+        разделённое запятыми, разворачивается в отдельную LLD-запись для каждой
+
+        пары (host, kind, port).
+
+
+        Предобработка JavaScript разделяет CSV, потому что Zabbix JSONPath не умеет
+
+        перебирать значения одного строкового поля. LLD-фильтр удаляет записи для
+
+        этой точки наблюдения ({#TARGET}).
+
+        '
+      item_prototypes:
+      - uuid: 948c6462e3ec4a1eb5906c47c078ae48
+        name: 'DPI: байты до сбоя [{#TARGET}] [{#KIND}]:{#PORT}'
+        type: DEPENDENT
+        key: dpi.bytes_before_fail[{#TARGET},{#KIND},{#PORT}]
+        delay: '0'
+        history: 90d
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.bytes_before_fail
+        master_item:
+          key: dpi_probe[{#TARGET},{#KIND},{#PORT},{#DNS},{#SNI},{$DPI.PROBE_TIMEOUT},{#CERT_FP},--with-control]
+      - uuid: f9c2f286bb374ed885b34e293189e011
+        name: 'DPI: задержка, мс [{#TARGET}] [{#KIND}]:{#PORT}'
+        type: DEPENDENT
+        key: dpi.latency_ms[{#TARGET},{#KIND},{#PORT}]
+        delay: '0'
+        history: 90d
+        value_type: FLOAT
+        units: ms
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.latency_ms
+        master_item:
+          key: dpi_probe[{#TARGET},{#KIND},{#PORT},{#DNS},{#SNI},{$DPI.PROBE_TIMEOUT},{#CERT_FP},--with-control]
+      - uuid: c9c207a55fd44bf8862d0bb1f9938e73
+        name: 'DPI: причина [{#TARGET}] [{#KIND}]:{#PORT}'
+        type: DEPENDENT
+        key: dpi.reason[{#TARGET},{#KIND},{#PORT}]
+        delay: '0'
+        history: 90d
+        value_type: TEXT
+        trends: '0'
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.reason
+        master_item:
+          key: dpi_probe[{#TARGET},{#KIND},{#PORT},{#DNS},{#SNI},{$DPI.PROBE_TIMEOUT},{#CERT_FP},--with-control]
+      - uuid: 250445ac782140e2a6850698f412ba83
+        name: 'DPI: определённый IP [{#TARGET}] [{#KIND}]:{#PORT}'
+        type: DEPENDENT
+        key: dpi.resolved_ip[{#TARGET},{#KIND},{#PORT}]
+        delay: '0'
+        history: 30d
+        value_type: CHAR
+        trends: '0'
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.resolved_ip
+        master_item:
+          key: dpi_probe[{#TARGET},{#KIND},{#PORT},{#DNS},{#SNI},{$DPI.PROBE_TIMEOUT},{#CERT_FP},--with-control]
+      - uuid: 91c958d9435b4796a7df12023c7f62c8
+        name: 'DPI: классификатор [{#TARGET}] [{#KIND}]:{#PORT}'
+        type: DEPENDENT
+        key: dpi.discriminator[{#TARGET},{#KIND},{#PORT}]
+        delay: '0'
+        history: 90d
+        value_type: CHAR
+        trends: '0'
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.discriminator
+          error_handler: CUSTOM_VALUE
+        master_item:
+          key: dpi_probe[{#TARGET},{#KIND},{#PORT},{#DNS},{#SNI},{$DPI.PROBE_TIMEOUT},{#CERT_FP},--with-control]
+      - uuid: 3d344194e1674dd987a08ffe9e0acb6b
+        name: 'DPI: вердикт [{#TARGET}] [{#KIND}]:{#PORT}'
+        type: DEPENDENT
+        key: dpi.verdict[{#TARGET},{#KIND},{#PORT}]
+        delay: '0'
+        history: 90d
+        value_type: CHAR
+        trends: '0'
+        valuemap:
+          name: Вердикт DPI
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.verdict
+        master_item:
+          key: dpi_probe[{#TARGET},{#KIND},{#PORT},{#DNS},{#SNI},{$DPI.PROBE_TIMEOUT},{#CERT_FP},--with-control]
+        tags:
+        - tag: kind
+          value: '{#KIND}'
+        - tag: region
+          value: '{#REGION}'
+        - tag: target
+          value: '{#TARGET}'
+        trigger_prototypes:
+        - uuid: 3378de578a74466faf7b71ec1edf4e7f
+          expression: nodata(/DPI Mesh Blocking Detection/dpi.verdict[{#TARGET},{#KIND},{#PORT}],{$DPI.NODATA_WINDOW},"strict")=1
+          name: 'DPI: нет данных проверки {#TARGET} {#KIND}:{#PORT} с {HOST.NAME}'
+          priority: INFO
+          description: 'Эта точка наблюдения не передавала dpi.verdict для {#TARGET} {#KIND}:{#PORT}
+
+            в течение {$DPI.NODATA_WINDOW} (по умолчанию 1 ч, или 12 пропущенных
+
+            проверок с интервалом 5 мин). Триггер диагностический. У него
+
+            нет зависимостей, и он не влияет на консенсусные триггеры агрегатора.
+
+
+            Возможные причины:
+
+            - dpi_probe отсутствует, повреждён или недоступен пользователю zabbix на этой точке. Повторно запустите deploy/install-prober.sh.
+
+            - Точка наблюдения недоступна или её zabbix-proxy не работает.
+
+            - Внешняя проверка превысила тайм-аут. Увеличьте {$DPI.PROBE_TIMEOUT} или проверьте цель.
+
+            - Нарушен доступ HAProxy или API, необходимый для LLD.
+
+
+            Консенсусные триггеры агрегатора уменьшают vantages_total на 1 и пересчитывают
+
+            уровни важности. Без этого триггера отказ одной точки не создаёт отдельного
+
+            события. Этот информационный триггер создаёт одно событие для каждой недоступной пары
+
+            (target, kind, port) на этой точке. У агрегатора есть отдельный контрольный триггер для
+
+            случая, когда сам агрегатор перестал обновляться.
+
+            '
+          manual_close: 'YES'
+      - uuid: 221ac95d830a43d9902d429c185ecce1
+        name: 'DPI: проверка [{#TARGET}] [{#KIND}]:{#PORT}'
+        type: EXTERNAL
+        key: dpi_probe[{#TARGET},{#KIND},{#PORT},{#DNS},{#SNI},{$DPI.PROBE_TIMEOUT},{#CERT_FP},--with-control]
+        delay: '{$DPI.INTERVAL}'
+        history: 30d
+        value_type: TEXT
+        trends: '0'
+        description: 'Основной элемент запускает dpi_probe и сохраняет полный JSON-вердикт.
+
+          Зависимые элементы извлекают из этого JSON отдельные поля.
+
+          '
+        tags:
+        - tag: kind
+          value: '{#KIND}'
+        - tag: region
+          value: '{#REGION}'
+        - tag: target
+          value: '{#TARGET}'
+      url: '{$DPI.API_URL}'
+      posts: "{\n  \"jsonrpc\": \"2.0\",\n  \"method\": \"host.get\",\n  \"params\": {\n    \"output\": [\"host\"],\n    \"monitored_hosts\": true,\n    \"selectMacros\": [\"macro\", \"value\"]\n  },\n  \"id\": 1\n}\n"
+      headers:
+      - name: Content-Type
+        value: application/json
+      - name: Authorization
+        value: Bearer {$DPI.API_TOKEN}
+      request_method: POST
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "// Convert Zabbix host.get result into {data: [...]} LLD rows,\n// expanding the comma-separated {$DPI.KINDS} per host.\nvar resp = JSON.parse(value);\nif (!resp.result) {\n  throw \"API error: \" + JSON.stringify(resp.error || resp);\n}\n// An empty array is truthy, so the check above would pass it through as a\n// successful discovery of nothing -- and lost rows are disabled at once.\n// A detector must go red, not quiet, when its inventory vanishes.\nif (resp.result.length === 0) {\n  throw \"Empty target inventory: API returned no enabled hosts in scope\";\n}\nvar rows = [];\nfor (var i = 0; i < resp.result.length; i++) {\n  var h = resp.result[i];\n  var macros = {};\n  for (var j = 0; j < (h.macros || []).length; j++) {\n    macros[h.macros[j].macro] = h.macros[j].value;\n  }\n  var dns = macros[\"{$DPI.DNS}\"] || h.host;\n  var region = macros[\"{$DPI.REGION}\"] || \"\";\n  var sni = macros[\"{$DPI.SNI}\"] || dns;\n  var certFp = macros[\"{$DPI.CERT_FINGERPRINT}\"] || \"\";\n  var wgPubkey = macros[\"{$DPI.WG.PUBKEY}\"] || \"\";\n  var kinds = macros[\"{$DPI.KINDS}\"] || \"\";\n  var parts = kinds.split(\",\");\n  for (var k = 0; k < parts.length; k++) {\n    var kp = parts[k].trim();\n    if (!kp) continue;\n    var colon = kp.indexOf(\":\");\n    if (colon < 0) continue;\n    var kind = kp.substring(0, colon).trim();\n    var port = kp.substring(colon + 1).trim();\n    if (!kind || !port) continue;\n    rows.push({\n      \"{#TARGET}\": h.host,\n      \"{#DNS}\": dns,\n      \"{#REGION}\": region,\n      \"{#KIND}\": kind,\n      \"{#PORT}\": port,\n      \"{#SNI}\": sni,\n      \"{#CERT_FP}\": (kind === \"wireguard\" ? wgPubkey : certFp)\n    });\n  }\n}\nreturn JSON.stringify({\"data\": rows});\n"
+    items:
+    - uuid: 97b9a941168b4ee69f09f04d9957217f
+      name: 'DPI: контрольная проверка исходящего доступа'
+      type: EXTERNAL
+      key: dpi_probe[--control-only]
+      delay: '{$DPI.INTERVAL}'
+      history: 30d
+      value_type: TEXT
+      trends: '0'
+      description: Основной элемент контролирует исходящий доступ точки наблюдения. Проверки целей используют --with-control и возвращают VANTAGE_UNAVAILABLE, если этот канал недоступен.
+    - uuid: b3d9e86355ed47d797d042f7877d39d8
+      name: 'DPI: контрольный вердикт'
+      type: DEPENDENT
+      key: dpi.control_verdict
+      delay: '0'
+      history: 30d
+      value_type: CHAR
+      trends: '0'
+      valuemap:
+        name: Вердикт DPI
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.verdict
+      master_item:
+        key: dpi_probe[--control-only]
+    - uuid: 81af3f918e064fd08c196e0d5754bdf5
+      name: 'DPI: задержка контрольной проверки, мс'
+      type: DEPENDENT
+      key: dpi.control_latency_ms
+      delay: '0'
+      history: 30d
+      value_type: FLOAT
+      units: ms
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.latency_ms
+      master_item:
+        key: dpi_probe[--control-only]
+    - uuid: e1c8f0d300004001ab10c4f1abcd0001
+      name: 'DPI: состояние TSPU (уровень точки наблюдения)'
+      type: EXTERNAL
+      key: dpi_probe[vantage-self,tspu-liveness,0,vantage-self,vantage-self,{$DPI.PROBE_TIMEOUT}]
+      delay: '{$DPI.LIVENESS_INTERVAL}'
+      history: 30d
+      value_type: TEXT
+      trends: '0'
+      description: 'Сводная проверка тестирует известные заблокированные SNI с этой точки
+
+        наблюдения. Она возвращает TSPU_ACTIVE, если заблокированы хотя бы два
+
+        контрольных SNI, и OK в остальных случаях. Список SNI переопределяется
+
+        переменной DPI_TSPU_LIVENESS_SNIS на пробере.
+
+        '
+    - uuid: e1c8f0d300004002bc20d5f2bcde0002
+      name: 'DPI: вердикт доступности TSPU'
+      type: DEPENDENT
+      key: dpi.tspu_liveness.verdict
+      delay: '0'
+      history: 90d
+      value_type: CHAR
+      trends: '0'
+      valuemap:
+        name: Вердикт DPI
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.verdict
+      master_item:
+        key: dpi_probe[vantage-self,tspu-liveness,0,vantage-self,vantage-self,{$DPI.PROBE_TIMEOUT}]
+      triggers:
+      - uuid: fe218d344ecf4e81b78ea8a05dfdd34f
+        name: TSPU активен на этой точке ({HOST.NAME})
+        expression: count(/DPI Mesh Blocking Detection/dpi.tspu_liveness.verdict,#3,"eq","TSPU_ACTIVE")=3
+        recovery_mode: RECOVERY_EXPRESSION
+        recovery_expression: count(/DPI Mesh Blocking Detection/dpi.tspu_liveness.verdict,#3,"ne","TSPU_ACTIVE")=3
+        priority: INFO
+        description: 'По крайней мере два контрольных SNI вернули признаки блокировки на этой
+
+          точке. Это диагностическое состояние помогает интерпретировать результаты
+
+          проверок целей и не является пользовательским оповещением о недоступности.
+
+          Домены-маяки могут менять состояние между опросами, поэтому для открытия
+
+          и восстановления нужны три последовательных одинаковых результата.
+
+          '
+        tags:
+        - tag: class
+          value: network
+        - tag: component
+          value: tspu
+    - uuid: e06cbfdb32934edebb0c9def244c087a
+      name: 'DPI: рукопожатие WG (уровень точки наблюдения)'
+      type: EXTERNAL
+      key: dpi_probe[wg-handshake,wg-handshake,51820,wg-handshake,wg-handshake,{$DPI.PROBE_TIMEOUT}]
+      delay: '{$DPI.INTERVAL}'
+      history: 30d
+      value_type: TEXT
+      trends: '0'
+      status: DISABLED
+      description: 'Эта проверка в пространстве пользователя HandshakeInit WireGuard подтверждает, что настоящее
+
+        рукопожатие завершается через канал. WG_HANDSHAKE_PASS означает успех,
+
+        а WG_HANDSHAKE_BLOCKED — что DPI заблокировал рукопожатие.
+
+
+        Элемент по умолчанию отключён. Для него нужны отдельный тестовый узел на сервере
+
+        WireGuard и переменные DPI_WG_SERVER_PUB, DPI_WG_CLIENT_PRIV и
+
+        DPI_WG_CLIENT_PUB на каждом пробере. Без этих настроек элемент возвращает
+
+        ERROR_INTERNAL на каждом цикле. Чтобы включить проверку, зарегистрируйте узел,
+
+        задайте три переменные процессу zabbix-proxy/server и включите элемент.
+
+        Модуль WireGuard ядра и sudo не требуются. См. README `wg-handshake`.
+
+        '
+    - uuid: 736eec1177724400b4124dbe67d2d522
+      name: 'DPI: вердикт рукопожатия WG'
+      type: DEPENDENT
+      key: dpi.wg_handshake.verdict
+      delay: '0'
+      history: 90d
+      value_type: CHAR
+      trends: '0'
+      valuemap:
+        name: Вердикт DPI
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.verdict
+      master_item:
+        key: dpi_probe[wg-handshake,wg-handshake,51820,wg-handshake,wg-handshake,{$DPI.PROBE_TIMEOUT}]
+    tags:
+    - tag: class
+      value: network
+    - tag: component
+      value: security
+    - tag: scope
+      value: availability
+    macros:
+    - macro: '{$DPI.API_TOKEN}'
+      type: SECRET_TEXT
+      description: 'API-токен Zabbix пользователя dpi-vantage с правами только на чтение.
+
+        Обязательное значение. Пустое значение отключает обнаружение. Используйте
+
+        отдельный токен для каждой точки наблюдения, чтобы ограничить последствия
+
+        утечки и сохранить область аудита для каждой точки. Храните значение как
+
+        Secret. Переопределение на хосте также должно иметь тип Secret.
+
+        '
+    - macro: '{$DPI.API_URL}'
+      value: https://your-zabbix.example.com/api_jsonrpc.php
+      description: URL API Zabbix, доступный с этой точки наблюдения. Переопределяйте его для каждой точки, чтобы указать настоящий фронтенд Zabbix. Обязательное значение. Неверный URL приводит к ошибке LLD с ответом не 200, например 503 от нездорового L7-балансировщика или 404 при опечатке.
+    - macro: '{$DPI.CERT_FINGERPRINT}'
+      description: Необязательный SHA-256 отпечаток конечного сертификата для HTTPS/SMTPS-целей. Пустое значение отключает проверку отпечатка. Переопределяйте его на целевых хостах, где нужно обнаруживать MITM или подмену сертификата. WireGuard использует макрос цели {$DPI.WG.PUBKEY}.
+    - macro: '{$DPI.EXCLUDE_KINDS}'
+      value: ^$
+      description: 'Регулярное выражение для видов DPI, которые эта точка наблюдения должна пропускать. Примеры видов: smtp, smtps, https, rdp, rdgw, ssh, wireguard и openvpn. Используйте его для исходящих портов, которые постоянно дают не-OK из-за фильтра провайдера и не связаны с направленной блокировкой. По умолчанию `^$` совпадает только с пустой строкой и ничего не пропускает. Переопределяйте выражение для каждой точки, например `^(smtp|smtps)$`. Макрос дополняет {$DPI.SELF_TARGETS}, который фильтрует целевые хосты.'
+    - macro: '{$DPI.INTERVAL}'
+      value: 5m
+      description: 'Интервал опроса основного элемента. Значение 5 мин по умолчанию обнаруживает изменения
+
+        DPI в течение минут и не перегружает пробер. Не уменьшайте интервал ниже 1 мин
+
+        без измерения последствий.
+
+        '
+    - macro: '{$DPI.LIVENESS_INTERVAL}'
+      value: 15m
+      description: 'Интервал опроса сводной проверки TSPU. Он отличается от {$DPI.INTERVAL},
+
+        потому что rutracker.org, x.com и linkedin.com — публичные сайты-маяки.
+
+        Значение 15 мин по умолчанию даёт около четырёх циклов в час для каждой точки
+
+        и ограничивает число запросов к этим сайтам. Переопределяйте его для точки,
+
+        если нужен другой баланс между частотой проверок и нагрузкой.
+
+        '
+    - macro: '{$DPI.NODATA_WINDOW}'
+      value: 1h
+      description: Окно триггера отсутствия данных. Если элемент с вердиктом не передаёт значение в течение этого окна, срабатывает информационный триггер, а зависимость подавляет триггер направленной блокировки. Неисправный пробер не должен создавать ложное DPI-событие. По умолчанию окно равно 1 ч, то есть 12 пропущенным циклам при интервале 5 мин.
+    - macro: '{$DPI.PROBE_TIMEOUT}'
+      value: '10'
+      description: 'Общий бюджет времени проверки в секундах. Он включает DNS, установление TCP-соединения,
+
+        TLS или прикладное рукопожатие и чтение ответа. Увеличьте значение для
+
+        сильно загруженных целей, если текущий бюджет вызывает ложные срабатывания.
+
+        '
+    - macro: '{$DPI.SELF_TARGETS}'
+      value: ^$
+      description: 'Регулярное выражение для целевых имён, которые эта точка наблюдения должна пропускать.
+
+        Используйте его для сервисов на самой точке, где возможны артефакты NAT hairpinning,
+
+        или для псевдонимов из /etc/hosts. По умолчанию `^$` совпадает только с пустой
+
+        строкой и ничего не пропускает. Переопределяйте его для точки выражением вроде
+
+        `^(mail\.example\.com|relay\.example\.com)$`.
+
+        '
+    valuemaps:
+    - uuid: c3e70d1759b844bfa5257c9f80eefcb8
+      name: Вердикт DPI
+      mappings:
+      - value: OK
+        newvalue: OK — сервис доступен
+      - value: TCP_RST_HANDSHAKE
+        newvalue: TCP RST при рукопожатии — блок порта или IP
+      - value: TCP_RST_MID_STREAM
+        newvalue: TCP RST в потоке — блок DPI
+      - value: TLS_RESET_POST_HELLO
+        newvalue: TLS RST после ClientHello — DPI по SNI
+      - value: TLS_TIMEOUT
+        newvalue: TLS-рукопожатие зависло — очистка трафика
+      - value: CERT_MISMATCH
+        newvalue: Сертификат не совпал — возможна подмена MITM
+      - value: BANNER_MISMATCH
+        newvalue: Баннер не совпал — прозрачный прокси
+      - value: REMOTE_HUNGUP_AFTER_CONNECT
+        newvalue: Удалённая сторона закрыла соединение
+      - value: VANTAGE_UNAVAILABLE
+        newvalue: Точка наблюдения недоступна
+      - value: DNS_LIE
+        newvalue: Расхождение DNS (система и DoH)
+      - value: HTTP_STUB
+        newvalue: Отдана страница-заглушка РКН
+      - value: ROUTE_BLACKHOLE
+        newvalue: ICMP admin-prohibited / маршрут отсутствует
+      - value: PORT_FILTERED
+        newvalue: Порт отфильтрован — правило DROP
+      - value: REMOTE_DOWN
+        newvalue: RST при подключении — сервис недоступен
+      - value: UDP_BLIND
+        newvalue: UDP-проверка — открытый ключ отсутствует
+      - value: ERROR_INTERNAL
+        newvalue: Внутренняя ошибка проверки
+      - value: TSPU_ACTIVE
+        newvalue: TSPU активен — контрольные SNI заблокированы
+      - value: TSPU_BYPASS_OK
+        newvalue: Обход TSPU — туннель достигает заблокированного SNI
+      - value: THROTTLE_DETECTED
+        newvalue: 'TSPU: RST в диапазоне 14–34 КБ'
+      - value: WG_HANDSHAKE_PASS
+        newvalue: HandshakeInit WG выполнен
+      - value: WG_HANDSHAKE_BLOCKED
+        newvalue: HandshakeInit WG заблокирован / нет ответа

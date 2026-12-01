@@ -42,3 +42,7 @@
 /template/*
 !/template/dpi-mesh-aggregator.yaml
 !/template/dpi-mesh-blocking-detection.yaml
+!/template/i18n/
+!/template/i18n/ru.yaml
+!/template/build_ru.py
+!/template/dpi-mesh-blocking-detection_ru.yaml

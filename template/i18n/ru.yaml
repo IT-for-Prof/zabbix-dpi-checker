@@ -1,0 +1,417 @@
+strings:
+  'DPI Mesh: Blocking Detection': 'DPI Mesh: обнаружение блокировок'
+  ? 'This template detects cross-region blocking of the services owned by the
+
+    team. It runs protocol-aware probes from this host, called a vantage,
+
+    against every host in the DPI Targets host group. It does not monitor
+
+    service availability or certificate health. Attach Zabbix''s stock
+
+    templates for those checks.
+
+
+    On each vantage host, install /opt/dpi-probe/dpi_probe with
+
+    deploy/install-prober.sh and set the host macro {$DPI.API_TOKEN}
+
+    as a Secret value. The read-only dpi-vantage user supplies the token.
+
+    LLD creates one item for each (target, kind, port) tuple. Override
+
+    {$DPI.API_URL} only when the Zabbix frontend uses a different URL.
+
+
+    On each target host, add it to the "DPI Targets" host group and set
+
+    {$DPI.DNS}, {$DPI.REGION}, and {$DPI.KINDS}.
+
+
+    Author:  Konstantin Tyutyunnik / Константин Тютюнник
+
+    Site:    https://itforprof.com
+
+    Repo:    https://github.com/IT-for-Prof/zabbix-dpi-checker
+
+    License: MIT (c) 2026 Konstantin Tyutyunnik
+
+    '
+  : 'Шаблон обнаруживает блокировку собственных сервисов между регионами.
+
+    Он запускает протокольные проверки с этого хоста, который называется
+
+    точкой наблюдения, для каждого хоста в группе DPI Targets. Доступность
+
+    сервисов и состояние сертификатов здесь не проверяются. Для этих проверок
+
+    привяжите штатные шаблоны Zabbix.
+
+
+    На каждой точке наблюдения установите /opt/dpi-probe/dpi_probe скриптом
+
+    deploy/install-prober.sh и задайте на хосте макрос {$DPI.API_TOKEN}
+
+    со значением типа Secret. Токен принадлежит пользователю dpi-vantage
+
+    с правами только на чтение. LLD создаёт один элемент данных для каждого набора
+
+    (target, kind, port). Переопределяйте {$DPI.API_URL}, только если
+
+    фронтенд Zabbix доступен по другому адресу.
+
+
+    На каждом целевом хосте добавьте его в группу `DPI Targets` и задайте
+
+    {$DPI.DNS}, {$DPI.REGION} и {$DPI.KINDS}.
+
+
+    Автор:      Константин Тютюнник / Konstantin Tyutyunnik
+
+    Сайт:       https://itforprof.com
+
+    Репозиторий: https://github.com/IT-for-Prof/zabbix-dpi-checker
+
+    Лицензия:   MIT (c) 2026 Konstantin Tyutyunnik
+
+    '
+  DPI targets discovery: Обнаружение целей DPI
+  ? 'The rule queries the Zabbix API for hosts visible to this vantage''s API
+
+    token. The token is scoped to the "DPI Targets" host group by the
+
+    dpi-vantage role and group ACL. `monitored_hosts` excludes disabled
+
+    hosts, so disabling a host removes it from the mesh.
+
+
+    The rule reads {$DPI.DNS}, {$DPI.REGION}, {$DPI.KINDS}, {$DPI.SNI},
+
+    {$DPI.CERT_FINGERPRINT}, and {$DPI.WG.PUBKEY}. It expands the
+
+    comma-separated {$DPI.KINDS} value into one LLD record for each
+
+    (host, kind, port) tuple.
+
+
+    JavaScript preprocessing splits the CSV because Zabbix JSONPath cannot
+
+    iterate over one string field. The LLD filter removes records for this
+
+    vantage host ({#TARGET}).
+
+    '
+  : 'Правило запрашивает через API Zabbix хосты, видимые по токену этой
+
+    точки наблюдения. Токен ограничен группой хостов `DPI Targets` ролью
+
+    и ACL группы dpi-vantage. `monitored_hosts` исключает отключённые хосты,
+
+    поэтому отключение хоста удаляет его из сети.
+
+
+    Правило читает {$DPI.DNS}, {$DPI.REGION}, {$DPI.KINDS}, {$DPI.SNI},
+
+    {$DPI.CERT_FINGERPRINT} и {$DPI.WG.PUBKEY}. Значение {$DPI.KINDS},
+
+    разделённое запятыми, разворачивается в отдельную LLD-запись для каждой
+
+    пары (host, kind, port).
+
+
+    Предобработка JavaScript разделяет CSV, потому что Zabbix JSONPath не умеет
+
+    перебирать значения одного строкового поля. LLD-фильтр удаляет записи для
+
+    этой точки наблюдения ({#TARGET}).
+
+    '
+  DPI bytes before fail [{#TARGET}] [{#KIND}]:{#PORT}: 'DPI: байты до сбоя [{#TARGET}] [{#KIND}]:{#PORT}'
+  DPI latency ms [{#TARGET}] [{#KIND}]:{#PORT}: 'DPI: задержка, мс [{#TARGET}] [{#KIND}]:{#PORT}'
+  DPI reason [{#TARGET}] [{#KIND}]:{#PORT}: 'DPI: причина [{#TARGET}] [{#KIND}]:{#PORT}'
+  DPI resolved IP [{#TARGET}] [{#KIND}]:{#PORT}: 'DPI: определённый IP [{#TARGET}] [{#KIND}]:{#PORT}'
+  DPI discriminator [{#TARGET}] [{#KIND}]:{#PORT}: 'DPI: классификатор [{#TARGET}] [{#KIND}]:{#PORT}'
+  DPI verdict [{#TARGET}] [{#KIND}]:{#PORT}: 'DPI: вердикт [{#TARGET}] [{#KIND}]:{#PORT}'
+  DPI verdict: Вердикт DPI
+  'DPI vantage probe stale: {#TARGET} {#KIND}:{#PORT} from {HOST.NAME}': 'DPI: нет данных проверки {#TARGET} {#KIND}:{#PORT} с {HOST.NAME}'
+  ? 'This vantage has not produced a dpi.verdict for {#TARGET} {#KIND}:{#PORT}
+
+    during {$DPI.NODATA_WINDOW} (default 1h, or 12 missed 5m probe cycles).
+
+    This trigger is diagnostic. It has no dependencies and does not affect
+
+    the aggregator''s consensus triggers.
+
+
+    Likely causes:
+
+    - dpi_probe is missing, broken, or unreadable by the zabbix user on this vantage. Re-run deploy/install-prober.sh.
+
+    - The vantage host is unreachable or its zabbix-proxy is down.
+
+    - The external check times out. Raise {$DPI.PROBE_TIMEOUT} or check the target.
+
+    - HAProxy or API access for LLD is broken.
+
+
+    The aggregator''s consensus triggers reduce vantages_total by 1 and
+
+    recalculate their severity tiers. Without this per-vantage trigger,
+
+    one dead probe produces no per-vantage event. This Info trigger creates
+
+    one event for each dead (target, kind, port) on this vantage. The
+
+    aggregator has a separate stale sentinel for a frozen aggregator.
+
+    '
+  : 'Эта точка наблюдения не передавала dpi.verdict для {#TARGET} {#KIND}:{#PORT}
+
+    в течение {$DPI.NODATA_WINDOW} (по умолчанию 1 ч, или 12 пропущенных
+
+    проверок с интервалом 5 мин). Триггер диагностический. У него
+
+    нет зависимостей, и он не влияет на консенсусные триггеры агрегатора.
+
+
+    Возможные причины:
+
+    - dpi_probe отсутствует, повреждён или недоступен пользователю zabbix на этой точке. Повторно запустите deploy/install-prober.sh.
+
+    - Точка наблюдения недоступна или её zabbix-proxy не работает.
+
+    - Внешняя проверка превысила тайм-аут. Увеличьте {$DPI.PROBE_TIMEOUT} или проверьте цель.
+
+    - Нарушен доступ HAProxy или API, необходимый для LLD.
+
+
+    Консенсусные триггеры агрегатора уменьшают vantages_total на 1 и пересчитывают
+
+    уровни важности. Без этого триггера отказ одной точки не создаёт отдельного
+
+    события. Этот информационный триггер создаёт одно событие для каждой недоступной пары
+
+    (target, kind, port) на этой точке. У агрегатора есть отдельный контрольный триггер для
+
+    случая, когда сам агрегатор перестал обновляться.
+
+    '
+  DPI probe [{#TARGET}] [{#KIND}]:{#PORT}: 'DPI: проверка [{#TARGET}] [{#KIND}]:{#PORT}'
+  ? 'The master item runs dpi_probe and stores the complete JSON verdict.
+
+    Dependent items extract individual fields from that JSON.
+
+    '
+  : 'Основной элемент запускает dpi_probe и сохраняет полный JSON-вердикт.
+
+    Зависимые элементы извлекают из этого JSON отдельные поля.
+
+    '
+  DPI control probe: 'DPI: контрольная проверка исходящего доступа'
+  ? Master item for vantage outbound health. Target probes use --with-control and return VANTAGE_UNAVAILABLE when this same control path fails.
+  : Основной элемент контролирует исходящий доступ точки наблюдения. Проверки целей используют --with-control и возвращают VANTAGE_UNAVAILABLE, если этот канал недоступен.
+  DPI control verdict: 'DPI: контрольный вердикт'
+  DPI control latency ms: 'DPI: задержка контрольной проверки, мс'
+  DPI TSPU liveness (vantage-level): 'DPI: состояние TSPU (уровень точки наблюдения)'
+  ? 'The aggregate probe tests known blocked SNIs from this vantage.
+
+    It returns TSPU_ACTIVE when at least two canaries are blocked and OK
+
+    otherwise. Override the SNI list with DPI_TSPU_LIVENESS_SNIS on the prober.
+
+    '
+  : 'Сводная проверка тестирует известные заблокированные SNI с этой точки
+
+    наблюдения. Она возвращает TSPU_ACTIVE, если заблокированы хотя бы два
+
+    контрольных SNI, и OK в остальных случаях. Список SNI переопределяется
+
+    переменной DPI_TSPU_LIVENESS_SNIS на пробере.
+
+    '
+  DPI TSPU liveness verdict: 'DPI: вердикт доступности TSPU'
+  TSPU active on this vantage ({HOST.NAME}): TSPU активен на этой точке ({HOST.NAME})
+  ? 'At least two canary SNIs returned blocking signatures from this
+
+    vantage. This diagnostic state helps interpret target probe results
+
+    and is not a user-facing outage alert.
+
+    Beacon domains can change state between polls, so the trigger requires
+
+    three consecutive matching samples to open and recover.
+
+    '
+  : 'По крайней мере два контрольных SNI вернули признаки блокировки на этой
+
+    точке. Это диагностическое состояние помогает интерпретировать результаты
+
+    проверок целей и не является пользовательским оповещением о недоступности.
+
+    Домены-маяки могут менять состояние между опросами, поэтому для открытия
+
+    и восстановления нужны три последовательных одинаковых результата.
+
+    '
+  DPI WG handshake (vantage-level): 'DPI: рукопожатие WG (уровень точки наблюдения)'
+  ? 'This userspace WireGuard HandshakeInit probe verifies that a real
+
+    handshake completes through the path. WG_HANDSHAKE_PASS means it passed.
+
+    WG_HANDSHAKE_BLOCKED means DPI dropped it.
+
+
+    The item is disabled by default. It requires a dedicated test peer on
+
+    the WireGuard server and DPI_WG_SERVER_PUB, DPI_WG_CLIENT_PRIV, and
+
+    DPI_WG_CLIENT_PUB on each prober. Without those settings it returns
+
+    ERROR_INTERNAL on every cycle. To enable it, register the peer, set the
+
+    three variables on the zabbix-proxy/server process, and enable the item.
+
+    It does not require kernel WireGuard or sudo. See README "wg-handshake".
+
+    '
+  : 'Эта проверка в пространстве пользователя HandshakeInit WireGuard подтверждает, что настоящее
+
+    рукопожатие завершается через канал. WG_HANDSHAKE_PASS означает успех,
+
+    а WG_HANDSHAKE_BLOCKED — что DPI заблокировал рукопожатие.
+
+
+    Элемент по умолчанию отключён. Для него нужны отдельный тестовый узел на сервере
+
+    WireGuard и переменные DPI_WG_SERVER_PUB, DPI_WG_CLIENT_PRIV и
+
+    DPI_WG_CLIENT_PUB на каждом пробере. Без этих настроек элемент возвращает
+
+    ERROR_INTERNAL на каждом цикле. Чтобы включить проверку, зарегистрируйте узел,
+
+    задайте три переменные процессу zabbix-proxy/server и включите элемент.
+
+    Модуль WireGuard ядра и sudo не требуются. См. README `wg-handshake`.
+
+    '
+  DPI WG handshake verdict: 'DPI: вердикт рукопожатия WG'
+  ? 'Zabbix API token issued to the read-only dpi-vantage user.
+
+    Required. An empty value disables discovery. Use one token per vantage
+
+    to limit the impact of a leaked token and keep audit scope per vantage.
+
+    Store the value as a Secret. Host-level overrides must also use Secret.
+
+    '
+  : 'API-токен Zabbix пользователя dpi-vantage с правами только на чтение.
+
+    Обязательное значение. Пустое значение отключает обнаружение. Используйте
+
+    отдельный токен для каждой точки наблюдения, чтобы ограничить последствия
+
+    утечки и сохранить область аудита для каждой точки. Храните значение как
+
+    Secret. Переопределение на хосте также должно иметь тип Secret.
+
+    '
+  ? URL of the Zabbix API reachable from this vantage host. Override per vantage to point at your real Zabbix frontend. REQUIRED to be reachable — wrong value causes LLD to fail with non-200 response (e.g. 503 from an L7 LB whose target is unhealthy, or 404 from a typo).
+  : URL API Zabbix, доступный с этой точки наблюдения. Переопределяйте его для каждой точки, чтобы указать настоящий фронтенд Zabbix. Обязательное значение. Неверный URL приводит к ошибке LLD с ответом не 200, например 503 от нездорового L7-балансировщика или 404 при опечатке.
+  ? Optional expected leaf certificate SHA-256 fingerprint for HTTPS/SMTPS targets. Leave empty to disable certificate pinning; override on target hosts that need MITM/cert-substitution detection. WireGuard uses target macro {$DPI.WG.PUBKEY} instead.
+  : Необязательный SHA-256 отпечаток конечного сертификата для HTTPS/SMTPS-целей. Пустое значение отключает проверку отпечатка. Переопределяйте его на целевых хостах, где нужно обнаруживать MITM или подмену сертификата. WireGuard использует макрос цели {$DPI.WG.PUBKEY}.
+  ? Regex for DPI kinds that this vantage should skip. Supported examples include smtp, smtps, https, rdp, rdgw, ssh, wireguard, and openvpn. Use it for outbound port filters that produce constant non-OK verdicts unrelated to directional blocking. The default `^$` matches only an empty string and skips nothing. Override it per vantage with an alternation such as `^(smtp|smtps)$`. It complements {$DPI.SELF_TARGETS}, which filters target hosts.
+  : 'Регулярное выражение для видов DPI, которые эта точка наблюдения должна пропускать. Примеры видов: smtp, smtps, https, rdp, rdgw, ssh, wireguard и openvpn. Используйте его для исходящих портов, которые постоянно дают не-OK из-за фильтра провайдера и не связаны с направленной блокировкой. По умолчанию `^$` совпадает только с пустой строкой и ничего не пропускает. Переопределяйте выражение для каждой точки, например `^(smtp|smtps)$`. Макрос дополняет {$DPI.SELF_TARGETS}, который фильтрует целевые хосты.'
+  ? 'Polling interval for the master item. The default 5m interval detects DPI
+
+    changes within minutes without overloading the prober. Do not set it below
+
+    1m without measuring the effect.
+
+    '
+  : 'Интервал опроса основного элемента. Значение 5 мин по умолчанию обнаруживает изменения
+
+    DPI в течение минут и не перегружает пробер. Не уменьшайте интервал ниже 1 мин
+
+    без измерения последствий.
+
+    '
+  ? 'Polling interval for the TSPU liveness aggregate probe. It is separate
+
+    from {$DPI.INTERVAL} because rutracker.org, x.com, and linkedin.com are
+
+    public canary sites. The 15m default gives about four cycles per hour for
+
+    each vantage and limits requests to those sites. Override it per vantage
+
+    when the operational trade-off differs.
+
+    '
+  : 'Интервал опроса сводной проверки TSPU. Он отличается от {$DPI.INTERVAL},
+
+    потому что rutracker.org, x.com и linkedin.com — публичные сайты-маяки.
+
+    Значение 15 мин по умолчанию даёт около четырёх циклов в час для каждой точки
+
+    и ограничивает число запросов к этим сайтам. Переопределяйте его для точки,
+
+    если нужен другой баланс между частотой проверок и нагрузкой.
+
+    '
+  ? Window for the stale-data trigger. If a verdict item produces no value during this window, the Information trigger fires and suppresses the directional-block trigger through its dependency. A dead probe must not create a false DPI alert. The default is 1h, or 12 missed cycles at the default 5m interval.
+  : Окно триггера отсутствия данных. Если элемент с вердиктом не передаёт значение в течение этого окна, срабатывает информационный триггер, а зависимость подавляет триггер направленной блокировки. Неисправный пробер не должен создавать ложное DPI-событие. По умолчанию окно равно 1 ч, то есть 12 пропущенным циклам при интервале 5 мин.
+  ? 'Total probe budget in seconds. It covers DNS, TCP connect, TLS or application
+
+    handshake, and reading the response. Increase it for heavily loaded targets
+
+    when the current value causes false positives.
+
+    '
+  : 'Общий бюджет времени проверки в секундах. Он включает DNS, установление TCP-соединения,
+
+    TLS или прикладное рукопожатие и чтение ответа. Увеличьте значение для
+
+    сильно загруженных целей, если текущий бюджет вызывает ложные срабатывания.
+
+    '
+  ? 'Regex for target hostnames that this vantage should skip. Use it for services
+
+    hosted on the vantage itself, which can produce NAT hairpinning results, or
+
+    for aliases from local /etc/hosts. The default `^$` matches only an empty
+
+    string and skips nothing. Override it per vantage with an alternation such as
+
+    `^(mail\.example\.com|relay\.example\.com)`.
+
+    '
+  : 'Регулярное выражение для целевых имён, которые эта точка наблюдения должна пропускать.
+
+    Используйте его для сервисов на самой точке, где возможны артефакты NAT hairpinning,
+
+    или для псевдонимов из /etc/hosts. По умолчанию `^$` совпадает только с пустой
+
+    строкой и ничего не пропускает. Переопределяйте его для точки выражением вроде
+
+    `^(mail\.example\.com|relay\.example\.com)$`.
+
+    '
+  OK — service reachable: OK — сервис доступен
+  TCP RST during handshake — port/IP block: TCP RST при рукопожатии — блок порта или IP
+  TCP RST mid-stream — DPI inline: TCP RST в потоке — блок DPI
+  TLS RST after ClientHello — SNI-based DPI: TLS RST после ClientHello — DPI по SNI
+  TLS handshake hung — scrubber stall: TLS-рукопожатие зависло — очистка трафика
+  Cert fingerprint mismatch — MITM suspicion: Сертификат не совпал — возможна подмена MITM
+  Banner mismatch — transparent proxy: Баннер не совпал — прозрачный прокси
+  Remote hung up after connect — no protocol response: Удалённая сторона закрыла соединение
+  Vantage unavailable — control probe failed: Точка наблюдения недоступна
+  DNS divergence (system vs DoH): Расхождение DNS (система и DoH)
+  RKN stub page served: Отдана страница-заглушка РКН
+  ICMP admin-prohibited / no route: ICMP admin-prohibited / маршрут отсутствует
+  Port silently filtered — drop rule: Порт отфильтрован — правило DROP
+  RST on connect — service down: RST при подключении — сервис недоступен
+  UDP blind — no pubkey: UDP-проверка — открытый ключ отсутствует
+  Probe internal error: Внутренняя ошибка проверки
+  TSPU active — canary SNIs blocked from this vantage: TSPU активен — контрольные SNI заблокированы
+  TSPU bypass — fragmented CH or tunnel reaches blocked SNI: Обход TSPU — туннель достигает заблокированного SNI
+  WG userspace HandshakeInit succeeded: HandshakeInit WG выполнен
+  WG userspace HandshakeInit blocked / no response: HandshakeInit WG заблокирован / нет ответа
+  TSPU bytes-counter throttle hit (RST in 14–34 KB window): 'TSPU: RST в диапазоне 14–34 КБ'
