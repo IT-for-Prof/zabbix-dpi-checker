@@ -473,12 +473,16 @@ zabbix_export:
   triggers:
     - uuid: fe218d344ecf4e81b78ea8a05dfdd34f
       name: 'TSPU active on this vantage ({HOST.NAME})'
-      expression: 'last(/DPI Mesh Blocking Detection/dpi.tspu_liveness.verdict)="TSPU_ACTIVE"'
+      expression: 'count(/DPI Mesh Blocking Detection/dpi.tspu_liveness.verdict,#3,"eq","TSPU_ACTIVE")=3'
+      recovery_mode: RECOVERY_EXPRESSION
+      recovery_expression: 'count(/DPI Mesh Blocking Detection/dpi.tspu_liveness.verdict,#3,"ne","TSPU_ACTIVE")=3'
       priority: INFO
       description: |
         At least two canary SNIs returned blocking signatures from this
         vantage. This is diagnostic state for interpreting target probe
         results, not a user-facing outage alert.
+        The canary verdict can flap on unstable beacon domains, so this trigger
+        requires three consecutive matching samples to open and recover.
       manual_close: 'NO'
       tags:
         - tag: class
