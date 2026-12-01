@@ -11,20 +11,20 @@ zabbix_export:
         name: itforprof.com
         version: 1.0.0
       description: |
-        Detects cross-region blocking of own services by running protocol-aware
-        probes from this host (a "vantage point") against every host in hostgroup
-        DPI Targets. Service availability and cert health are NOT in scope —
-        attach Zabbix's stock templates for those.
-        
-        Wire-up on this vantage host: deploy /opt/dpi-probe/dpi_probe via
-        deploy/install-prober.sh, and set host macro {$DPI.API_TOKEN}
-        (Secret type) — a Zabbix API token under the read-only dpi-vantage
-        user. LLD then auto-creates one item per (target, kind, port) tuple.
-        Override {$DPI.API_URL} only if your Zabbix frontend isn't at the
-        template default URL.
-        
-        Wire-up on each target host: add to hostgroup "DPI Targets" and set host
-        macros {$DPI.DNS}, {$DPI.REGION}, {$DPI.KINDS}.
+        This template detects cross-region blocking of the services owned by the
+        team. It runs protocol-aware probes from this host, called a vantage,
+        against every host in the DPI Targets host group. It does not monitor
+        service availability or certificate health. Attach Zabbix's stock
+        templates for those checks.
+
+        On each vantage host, install /opt/dpi-probe/dpi_probe with
+        deploy/install-prober.sh and set the host macro {$DPI.API_TOKEN}
+        as a Secret value. The read-only dpi-vantage user supplies the token.
+        LLD creates one item for each (target, kind, port) tuple. Override
+        {$DPI.API_URL} only when the Zabbix frontend uses a different URL.
+
+        On each target host, add it to the "DPI Targets" host group and set
+        {$DPI.DNS}, {$DPI.REGION}, and {$DPI.KINDS}.
 
         Author:  Konstantin Tyutyunnik / Константин Тютюнник
         Site:    https://itforprof.com
@@ -57,19 +57,19 @@ zabbix_export:
           lifetime_type: DELETE_AFTER
           enabled_lifetime_type: DISABLE_IMMEDIATELY
           description: |
-            Queries the Zabbix API for the hosts visible to the vantage's API token
-            (scoped to hostgroup "DPI Targets" by the dpi-vantage role/group ACL) and
-            enabled in Zabbix — `monitored_hosts` excludes disabled hosts, so disabling
-            a host is what takes it out of the mesh.
-            Reads their {$DPI.DNS}, {$DPI.REGION}, {$DPI.KINDS}, {$DPI.SNI},
-            {$DPI.CERT_FINGERPRINT} / {$DPI.WG.PUBKEY} macros,
-            and expands the comma-separated {$DPI.KINDS} list into one LLD record
-            per (host, kind, port) tuple.
-            
-            JavaScript preprocessing handles the CSV split because Zabbix JSONPath
-            cannot iterate over a single string field as multiple rows. Records
-            targeting this vantage host (self) are filtered out via the LLD filter
-            on {#TARGET}.
+            The rule queries the Zabbix API for hosts visible to this vantage's API
+            token. The token is scoped to the "DPI Targets" host group by the
+            dpi-vantage role and group ACL. `monitored_hosts` excludes disabled
+            hosts, so disabling a host removes it from the mesh.
+
+            The rule reads {$DPI.DNS}, {$DPI.REGION}, {$DPI.KINDS}, {$DPI.SNI},
+            {$DPI.CERT_FINGERPRINT}, and {$DPI.WG.PUBKEY}. It expands the
+            comma-separated {$DPI.KINDS} value into one LLD record for each
+            (host, kind, port) tuple.
+
+            JavaScript preprocessing splits the CSV because Zabbix JSONPath cannot
+            iterate over one string field. The LLD filter removes records for this
+            vantage host ({#TARGET}).
           item_prototypes:
             - uuid: 948c6462e3ec4a1eb5906c47c078ae48
               name: 'DPI bytes before fail [{#TARGET}] [{#KIND}]:{#PORT}'
@@ -169,17 +169,22 @@ zabbix_export:
                   name: 'DPI vantage probe stale: {#TARGET} {#KIND}:{#PORT} from {HOST.NAME}'
                   priority: INFO
                   description: |
-                    This specific vantage has not produced a dpi.verdict for {#TARGET} {#KIND}:{#PORT} in the last {$DPI.NODATA_WINDOW} (default 1h = 12 missed probe cycles at 5m interval). DIAGNOSTIC ONLY -- no dependencies, no impact on the aggregator's consensus triggers.
-                    
+                    This vantage has not produced a dpi.verdict for {#TARGET} {#KIND}:{#PORT}
+                    during {$DPI.NODATA_WINDOW} (default 1h, or 12 missed 5m probe cycles).
+                    This trigger is diagnostic. It has no dependencies and does not affect
+                    the aggregator's consensus triggers.
+
                     Likely causes:
-                    - dpi_probe binary missing / broken / unreadable by zabbix user on this vantage (re-run deploy/install-prober.sh)
-                    - This vantage host unreachable / its zabbix-proxy down
-                    - External check timing out (raise {$DPI.PROBE_TIMEOUT} or check target)
-                    - HAProxy / API access broken for LLD
-                    
-                    Notes:
-                    - The aggregator's consensus triggers (DPI Mesh Aggregator template) will quietly adapt: vantages_total drops by 1, severity tiers shift accordingly. Without this per-vantage diagnostic trigger, a single dead probe is silent.
-                    - This Info trigger is diagnostic and produces ONE event per dead (target, kind, port) on this vantage, not aggregate-level noise. Stays on the vantage host -- the aggregator has its own stale sentinel for a frozen aggregator scenario.
+                    - dpi_probe is missing, broken, or unreadable by the zabbix user on this vantage. Re-run deploy/install-prober.sh.
+                    - The vantage host is unreachable or its zabbix-proxy is down.
+                    - The external check times out. Raise {$DPI.PROBE_TIMEOUT} or check the target.
+                    - HAProxy or API access for LLD is broken.
+
+                    The aggregator's consensus triggers reduce vantages_total by 1 and
+                    recalculate their severity tiers. Without this per-vantage trigger,
+                    one dead probe produces no per-vantage event. This Info trigger creates
+                    one event for each dead (target, kind, port) on this vantage. The
+                    aggregator has a separate stale sentinel for a frozen aggregator.
                   manual_close: 'YES'
             - uuid: 221ac95d830a43d9902d429c185ecce1
               name: 'DPI probe [{#TARGET}] [{#KIND}]:{#PORT}'
@@ -190,8 +195,8 @@ zabbix_export:
               value_type: TEXT
               trends: '0'
               description: |
-                Master item: executes dpi_probe and stores the full JSON verdict.
-                Dependent items extract individual fields.
+                The master item runs dpi_probe and stores the complete JSON verdict.
+                Dependent items extract individual fields from that JSON.
               tags:
                 - tag: kind
                   value: '{#KIND}'
@@ -316,9 +321,9 @@ zabbix_export:
           value_type: TEXT
           trends: '0'
           description: |
-            Aggregate probe to known blocked SNIs from this vantage. Returns
-            TSPU_ACTIVE when at least two canaries are blocked, OK otherwise.
-            Override the SNI list via DPI_TSPU_LIVENESS_SNIS on the prober.
+            The aggregate probe tests known blocked SNIs from this vantage.
+            It returns TSPU_ACTIVE when at least two canaries are blocked and OK
+            otherwise. Override the SNI list with DPI_TSPU_LIVENESS_SNIS on the prober.
         - uuid: e1c8f0d300004002bc20d5f2bcde0002
           name: 'DPI TSPU liveness verdict'
           type: DEPENDENT
@@ -344,10 +349,10 @@ zabbix_export:
               priority: INFO
               description: |
                 At least two canary SNIs returned blocking signatures from this
-                vantage. This is diagnostic state for interpreting target probe
-                results, not a user-facing outage alert.
-                The canary verdict can flap on unstable beacon domains, so this trigger
-                requires three consecutive matching samples to open and recover.
+                vantage. This diagnostic state helps interpret target probe results
+                and is not a user-facing outage alert.
+                Beacon domains can change state between polls, so the trigger requires
+                three consecutive matching samples to open and recover.
               tags:
                 - tag: class
                   value: network
@@ -363,17 +368,16 @@ zabbix_export:
           trends: '0'
           status: DISABLED
           description: |
-            Userspace WireGuard HandshakeInit probe — the only check that proves a
-            real WireGuard handshake completes through the path (WG_HANDSHAKE_PASS)
-            vs. being silently dropped by DPI (WG_HANDSHAKE_BLOCKED).
+            This userspace WireGuard HandshakeInit probe verifies that a real
+            handshake completes through the path. WG_HANDSHAKE_PASS means it passed.
+            WG_HANDSHAKE_BLOCKED means DPI dropped it.
 
-            DISABLED by default: it requires a dedicated test peer registered on
-            your WireGuard server plus DPI_WG_SERVER_PUB / DPI_WG_CLIENT_PRIV /
-            DPI_WG_CLIENT_PUB env vars on each prober (no plumbing ships for these,
-            so unconfigured it just spawns and returns ERROR_INTERNAL every cycle).
-            To enable: register the test peer, set the three env vars on the
-            zabbix-proxy/server process, then enable this item. No kernel
-            WireGuard or sudo required. See README "wg-handshake".
+            The item is disabled by default. It requires a dedicated test peer on
+            the WireGuard server and DPI_WG_SERVER_PUB, DPI_WG_CLIENT_PRIV, and
+            DPI_WG_CLIENT_PUB on each prober. Without those settings it returns
+            ERROR_INTERNAL on every cycle. To enable it, register the peer, set the
+            three variables on the zabbix-proxy/server process, and enable the item.
+            It does not require kernel WireGuard or sudo. See README "wg-handshake".
         - uuid: 736eec1177724400b4124dbe67d2d522
           name: 'DPI WG handshake verdict'
           type: DEPENDENT
@@ -401,11 +405,10 @@ zabbix_export:
         - macro: '{$DPI.API_TOKEN}'
           type: SECRET_TEXT
           description: |
-            Zabbix API token issued under the read-only dpi-vantage user.
-            REQUIRED — empty value disables discovery. One token per vantage
-            for blast-radius isolation and audit. Must be stored as type=Secret
-            (it is by default on this template); host-level override must also
-            use Secret type.
+            Zabbix API token issued to the read-only dpi-vantage user.
+            Required. An empty value disables discovery. Use one token per vantage
+            to limit the impact of a leaked token and keep audit scope per vantage.
+            Store the value as a Secret. Host-level overrides must also use Secret.
         - macro: '{$DPI.API_URL}'
           value: 'https://your-zabbix.example.com/api_jsonrpc.php'
           description: 'URL of the Zabbix API reachable from this vantage host. Override per vantage to point at your real Zabbix frontend. REQUIRED to be reachable — wrong value causes LLD to fail with non-200 response (e.g. 503 from an L7 LB whose target is unhealthy, or 404 from a typo).'
@@ -413,34 +416,46 @@ zabbix_export:
           description: 'Optional expected leaf certificate SHA-256 fingerprint for HTTPS/SMTPS targets. Leave empty to disable certificate pinning; override on target hosts that need MITM/cert-substitution detection. WireGuard uses target macro {$DPI.WG.PUBKEY} instead.'
         - macro: '{$DPI.EXCLUDE_KINDS}'
           value: ^$
-          description: 'Regex matching DPI kind names (smtp, smtps, https, rdp, rdgw, ssh, wireguard, openvpn) that this vantage should NOT probe — used to silence ISP-level outbound port filters (e.g. ISP blocks outbound :25 globally) which produce constant non-OK verdicts unrelated to DPI directional blocking. Default `^$` matches only the empty string, so it filters nothing. Override per-vantage with a regex alternation like `^(smtp|smtps)$` to skip these kinds from that vantage. Complements {$DPI.SELF_TARGETS} which filters by target host.'
+          description: 'Regex for DPI kinds that this vantage should skip. Supported examples include smtp,
+          smtps, https, rdp, rdgw, ssh, wireguard, and openvpn. Use it for outbound
+          port filters that produce constant non-OK verdicts unrelated to directional
+          blocking. The default `^$` matches only an empty string and skips nothing.
+          Override it per vantage with an alternation such as `^(smtp|smtps)$`.
+          It complements {$DPI.SELF_TARGETS}, which filters target hosts.'
         - macro: '{$DPI.INTERVAL}'
           value: 5m
           description: |
-            Polling interval for the master item. 5m is balanced for catching DPI
-            within minutes without overloading the prober. Don't go below 1m unless
-            you've measured impact.
+            Polling interval for the master item. The default 5m interval detects DPI
+            changes within minutes without overloading the prober. Do not set it below
+            1m without measuring the effect.
         - macro: '{$DPI.LIVENESS_INTERVAL}'
           value: 15m
           description: |
-            Polling interval for the TSPU-liveness aggregate probe — separate
-            from {$DPI.INTERVAL} because the canary SNIs (rutracker.org, x.com,
-            linkedin.com by default) are public sites and we should not pummel
-            them every 5 minutes from N vantages. 15m gives ~4 cycles/hour/vantage,
-            tight enough to catch TSPU on/off transitions within the hour.
-            Override per-vantage if your operational tradeoff differs.
+            Polling interval for the TSPU liveness aggregate probe. It is separate
+            from {$DPI.INTERVAL} because rutracker.org, x.com, and linkedin.com are
+            public canary sites. The 15m default gives about four cycles per hour for
+            each vantage and limits requests to those sites. Override it per vantage
+            when the operational trade-off differs.
         - macro: '{$DPI.NODATA_WINDOW}'
           value: 1h
-          description: 'Window for the stale-data trigger. If a verdict item has not produced a value in this long, the stale-data trigger fires (Information severity) and SUPPRESSES the directional-block trigger via dependency — a dead probe must not produce false DPI alerts. Default 1h = 12 missed probe cycles at default 5m interval.'
+          description: 'Window for the stale-data trigger. If a verdict item produces no value during this
+            window, the Information trigger fires and suppresses the directional-block
+            trigger through its dependency. A dead probe must not create a false DPI alert.
+            The default is 1h, or 12 missed cycles at the default 5m interval.'
         - macro: '{$DPI.PROBE_TIMEOUT}'
           value: '10'
           description: |
-            Total budget per probe in seconds — includes DNS, TCP connect, TLS / app
-            handshake, and read. Trade off between probe latency and false positives
-            on heavily loaded targets.
+            Total probe budget in seconds. It covers DNS, TCP connect, TLS or application
+            handshake, and reading the response. Increase it for heavily loaded targets
+            when the current value causes false positives.
         - macro: '{$DPI.SELF_TARGETS}'
           value: ^$
-          description: 'Regex matching DPI target hostnames that this vantage should NOT probe — used to exclude services hosted ON the vantage''s own machine (NAT hairpinning artifacts) or aliased via local /etc/hosts. Default `^$` matches only the empty string, so it filters nothing. Override per-vantage with a regex alternation like `^(mail\.example\.com|relay\.example\.com)$` to skip self-hosted targets from that vantage.'
+          description: |
+            Regex for target hostnames that this vantage should skip. Use it for services
+            hosted on the vantage itself, which can produce NAT hairpinning results, or
+            for aliases from local /etc/hosts. The default `^$` matches only an empty
+            string and skips nothing. Override it per vantage with an alternation such as
+            `^(mail\.example\.com|relay\.example\.com)`.
       valuemaps:
         - uuid: c3e70d1759b844bfa5257c9f80eefcb8
           name: 'DPI verdict'
@@ -482,7 +497,7 @@ zabbix_export:
             - value: TSPU_BYPASS_OK
               newvalue: 'TSPU bypass — fragmented CH or tunnel reaches blocked SNI'
             - value: THROTTLE_DETECTED
-              newvalue: 'TSPU bytes-counter throttle hit (RST in 14-34 KB window)'
+              newvalue: 'TSPU bytes-counter throttle hit (RST in 14–34 KB window)'
             - value: WG_HANDSHAKE_PASS
               newvalue: 'WG userspace HandshakeInit succeeded'
             - value: WG_HANDSHAKE_BLOCKED
